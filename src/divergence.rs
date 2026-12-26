@@ -1,19 +1,26 @@
-/// Jensen-Shannon divergence for comparing distributions across scales.
+//! Jensen-Shannon divergence for comparing distributions across scales.
 
 /// Compute the Jensen-Shannon divergence between two probability distributions.
 /// JSD(P || Q) = 0.5 * KL(P || M) + 0.5 * KL(Q || M) where M = 0.5*(P+Q).
 ///
 /// Returns a value in [0, ln(2)] where 0 = identical, ln(2) ≈ 1.386 = maximally different.
 pub fn js_divergence(p: &[f64], q: &[f64]) -> f64 {
-    assert_eq!(p.len(), q.len(), "distributions must have same length");
-
+    let bad = |v: &[f64]| v.is_empty() || v.iter().any(|x| !x.is_finite() || *x < 0.0);
+    if bad(p) || bad(q) {
+        return f64::NAN;
+    }
+    // a strategy missing from the shorter one has share 0
+    let n = p.len().max(q.len());
+    let at = |v: &[f64], i: usize| v.get(i).copied().unwrap_or(0.0);
+    let p: Vec<f64> = (0..n).map(|i| at(p, i)).collect();
+    let q: Vec<f64> = (0..n).map(|i| at(q, i)).collect();
     let m: Vec<f64> = p
         .iter()
         .zip(q.iter())
         .map(|(&pi, &qi)| 0.5 * (pi + qi))
         .collect();
 
-    0.5 * kl_divergence(p, &m) + 0.5 * kl_divergence(q, &m)
+    0.5 * kl_divergence(&p, &m) + 0.5 * kl_divergence(&q, &m)
 }
 
 /// Kullback-Leibler divergence KL(p || q).
@@ -39,7 +46,7 @@ pub struct CrossScaleComparison {
 impl CrossScaleComparison {
     /// Compare consecutive pairs of distributions across scales.
     pub fn from_distributions(populations: &[usize], distributions: &[Vec<f64>]) -> Self {
-        assert_eq!(populations.len(), distributions.len());
+        let matched = populations.len() == distributions.len();
 
         let divergences: Vec<(usize, usize, f64)> = populations
             .windows(2)
@@ -50,12 +57,18 @@ impl CrossScaleComparison {
         let max_divergence = divergences
             .iter()
             .map(|&(_, _, d)| d)
-            .fold(0.0_f64, f64::max);
+            .fold(f64::NAN, f64::max);
 
-        let mean_divergence = if divergences.is_empty() {
-            0.0
+        let mean_divergence = if divergences.is_empty() || !matched {
+            f64::NAN
         } else {
             divergences.iter().map(|&(_, _, d)| d).sum::<f64>() / divergences.len() as f64
+        };
+
+        let (divergences, max_divergence) = if matched {
+            (divergences, max_divergence)
+        } else {
+            (Vec::new(), f64::NAN)
         };
 
         Self {
@@ -90,10 +103,12 @@ impl CrossScaleComparison {
             .iter()
             .map(|(i, j, d)| format!("  JSD({} → {}): {:.6}", i, j, d))
             .collect();
-        let conv = if self.is_converging() {
-            "converging"
+        let conv = if self.divergences.len() < 2 {
+            "trend not known"
+        } else if self.is_converging() {
+            "later steps differ less"
         } else {
-            "diverging"
+            "later steps do not differ less"
         };
         format!(
             "Cross-scale JSD ({}):\n{}\n  Mean: {:.6}, Max: {:.6}",

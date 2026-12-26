@@ -1,4 +1,4 @@
-/// Configuration for a single scale level.
+//! Configuration for a single scale level.
 #[derive(Debug, Clone)]
 pub struct ScaleConfig {
     pub population_size: usize,
@@ -55,6 +55,8 @@ impl Rng {
 pub struct Agent {
     pub strategy: u8,
     pub fitness: f64,
+    /// Games played since the last reset.
+    pub games: u32,
 }
 
 impl Agent {
@@ -62,18 +64,32 @@ impl Agent {
         Self {
             strategy,
             fitness: 0.0,
+            games: 0,
         }
     }
 }
 
+/// Cyclic dominance: each strategy beats the one below it and, with three or
+/// more, strategy 0 beats the last.
+fn beats(a: u8, b: u8, strategies: usize) -> bool {
+    let (a, b) = (usize::from(a), usize::from(b));
+    a == b + 1 || (strategies >= 3 && a == 0 && b == strategies - 1)
+}
+
+/// Largest population, and largest number of games per generation.
+pub const MAX_AGENTS: usize = 1_000_000;
+pub const MAX_GAMES: usize = 10_000_000;
+/// Strategies are numbered in a `u8`.
+pub const MAX_STRATEGIES: usize = 256;
+
 /// Result of a single game between two agents.
-fn play_game(a_strategy: u8, b_strategy: u8, rng: &mut Rng) -> (f64, f64) {
+fn play_game(a_strategy: u8, b_strategy: u8, strategies: usize, rng: &mut Rng) -> (f64, f64) {
     // Ternary rock-paper-scissors with noise:
     // 0 beats 1, 1 beats 2, 2 beats 0
     let noise = rng.next_f64() * 0.1;
-    if a_strategy == (b_strategy + 1) % 3 {
+    if beats(a_strategy, b_strategy, strategies) {
         (1.0 + noise, 0.0 + noise)
-    } else if b_strategy == (a_strategy + 1) % 3 {
+    } else if beats(b_strategy, a_strategy, strategies) {
         (0.0 + noise, 1.0 + noise)
     } else {
         (0.5 + noise, 0.5 + noise)
@@ -84,26 +100,43 @@ fn play_game(a_strategy: u8, b_strategy: u8, rng: &mut Rng) -> (f64, f64) {
 #[derive(Debug, Clone)]
 pub struct Population {
     pub agents: Vec<Agent>,
+    pub num_strategies: usize,
 }
 
 impl Population {
     pub fn new(size: usize, num_strategies: usize, rng: &mut Rng) -> Self {
+        // empty for a size or number of strategies that is not supported
+        let supported = size <= MAX_AGENTS && (1..=MAX_STRATEGIES).contains(&num_strategies);
+        let size = if supported { size } else { 0 };
         let agents = (0..size)
             .map(|_| Agent::new(rng.next_usize(num_strategies) as u8))
             .collect();
-        Self { agents }
+        Self {
+            agents,
+            num_strategies,
+        }
     }
 
     /// Run all pairwise games and update fitness.
     pub fn run_games(&mut self, num_games: usize, rng: &mut Rng) {
         let n = self.agents.len();
-        for _ in 0..num_games {
+        if n == 0 {
+            return;
+        }
+        for _ in 0..num_games.min(MAX_GAMES) {
             let i = rng.next_usize(n);
             let j = rng.next_usize(n);
             if i == j {
                 continue;
             }
-            let (fit_i, fit_j) = play_game(self.agents[i].strategy, self.agents[j].strategy, rng);
+            let (fit_i, fit_j) = play_game(
+                self.agents[i].strategy,
+                self.agents[j].strategy,
+                self.num_strategies,
+                rng,
+            );
+            self.agents[i].games = self.agents[i].games.saturating_add(1);
+            self.agents[j].games = self.agents[j].games.saturating_add(1);
             self.agents[i].fitness += fit_i;
             self.agents[j].fitness += fit_j;
         }
@@ -112,7 +145,7 @@ impl Population {
     /// Evolve: select top 50% and replicate them (with mutation).
     pub fn evolve(&mut self, rng: &mut Rng, num_strategies: usize) {
         let half = self.agents.len() / 2;
-        if half == 0 {
+        if half == 0 || !(1..=MAX_STRATEGIES).contains(&num_strategies) {
             return;
         }
 
@@ -137,12 +170,20 @@ impl Population {
         // Reset fitness
         for agent in &mut self.agents {
             agent.fitness = 0.0;
+            agent.games = 0;
         }
     }
 
     /// Count agents per strategy.
     pub fn strategy_counts(&self) -> Vec<usize> {
-        let mut counts = vec![0usize; 3];
+        // at least three slots, one per strategy in use
+        let highest = self
+            .agents
+            .iter()
+            .map(|a| usize::from(a.strategy) + 1)
+            .max();
+        let slots = self.num_strategies.clamp(3, MAX_STRATEGIES);
+        let mut counts = vec![0usize; slots.max(highest.unwrap_or(0))];
         for a in &self.agents {
             counts[a.strategy as usize] += 1;
         }
@@ -151,7 +192,8 @@ impl Population {
 
     /// Strategy distribution as proportions.
     pub fn strategy_distribution(&self) -> Vec<f64> {
-        let total = self.agents.len() as f64;
+        // all zero for an empty population
+        let total = self.agents.len().max(1) as f64;
         self.strategy_counts()
             .iter()
             .map(|&c| c as f64 / total)
@@ -185,16 +227,20 @@ impl ScalingExperiment {
     }
 
     /// Run the experiment and return final populations at each scale.
+    ///
+    /// After the last generation one more round of games is played, so that
+    /// the returned agents carry payoffs.
     pub fn run(&self) -> Vec<Population> {
         self.configs
             .iter()
             .map(|cfg| {
                 let mut rng = Rng::new(cfg.seed);
                 let mut pop = Population::new(cfg.population_size, cfg.num_strategies, &mut rng);
-                for _ in 0..self.generations {
+                for _ in 0..self.generations.min(10_000) {
                     pop.run_games(cfg.num_games, &mut rng);
                     pop.evolve(&mut rng, cfg.num_strategies);
                 }
+                pop.run_games(cfg.num_games, &mut rng);
                 pop
             })
             .collect()
@@ -243,7 +289,10 @@ mod tests {
     #[test]
     fn test_strategy_counts() {
         let agents = vec![Agent::new(0), Agent::new(0), Agent::new(1), Agent::new(2)];
-        let pop = Population { agents };
+        let pop = Population {
+            agents,
+            num_strategies: 3,
+        };
         let counts = pop.strategy_counts();
         assert_eq!(counts, vec![2, 1, 1]);
     }

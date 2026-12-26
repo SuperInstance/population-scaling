@@ -1,5 +1,7 @@
 # Future Integration: population-scaling
 
+> Correction: the findings quoted below (cluster power law, entropy plateau near 82%, convergence) are not produced by the current code. With 3 strategies there are at most 3 clusters. Treat the rest of this note as ideas, not results.
+
 ## Current State
 Studies how ternary agent dynamics change with population size (24 → 240 → 2,400 → 24,000 agents). Key findings: cluster count follows power-law (α ≈ 0.15), win rate std increases sub-linearly, entropy plateaus at ~82%. Jensen-Shannon divergence between scales decreases, indicating convergence.
 

@@ -1,4 +1,4 @@
-/// Result of plateau detection on a metric series.
+//! Result of plateau detection on a metric series.
 #[derive(Debug, Clone)]
 pub struct PlateauResult {
     pub metric_name: String,
@@ -14,7 +14,7 @@ impl PlateauResult {
     pub fn summary(&self) -> String {
         if self.is_plateaued {
             if let Some(idx) = self.plateau_start {
-                let (pop, _) = self.values[idx];
+                let pop = self.values.get(idx).map_or(0, |v| v.0);
                 format!(
                     "{} plateaus at ~{:.1}% starting from population size {}",
                     self.metric_name,
@@ -25,7 +25,7 @@ impl PlateauResult {
                 format!("{} shows no clear plateau", self.metric_name)
             }
         } else {
-            format!("{} continues to grow across scales", self.metric_name)
+            format!("{} shows no plateau", self.metric_name)
         }
     }
 }
@@ -73,8 +73,10 @@ impl PlateauDetector {
             .map(|w| {
                 let prev = w[0].1;
                 let curr = w[1].1;
-                if prev.abs() < 1e-15 {
+                if prev.abs() < 1e-15 && curr.abs() < 1e-15 {
                     0.0
+                } else if prev.abs() < 1e-15 {
+                    f64::INFINITY.copysign(curr)
                 } else {
                     (curr - prev) / prev.abs()
                 }
@@ -82,24 +84,18 @@ impl PlateauDetector {
             .collect();
 
         // Find where growth drops below threshold for min_flat_points consecutive points
-        let mut plateau_start: Option<usize> = None;
-        let mut consecutive_flat = 0;
-
-        for (i, &rate) in growth_rates.iter().enumerate() {
-            if rate.abs() < self.growth_threshold {
-                consecutive_flat += 1;
-                if consecutive_flat >= self.min_flat_points {
-                    plateau_start = Some(i + 1 - consecutive_flat);
-                    break;
-                }
-            } else {
-                consecutive_flat = 0;
-            }
-        }
+        // the flat run that lasts to the end
+        let flat = growth_rates
+            .iter()
+            .rev()
+            .take_while(|r| r.abs() < self.growth_threshold)
+            .count();
+        let plateau_start =
+            (flat >= self.min_flat_points.max(1)).then(|| growth_rates.len() - flat);
 
         let is_plateaued = plateau_start.is_some();
         let plateau_value = if is_plateaued {
-            values[plateau_start.unwrap()].1
+            values[plateau_start.unwrap_or(0)].1
         } else {
             values.last().map(|(_, v)| *v).unwrap_or(0.0)
         };
@@ -107,7 +103,7 @@ impl PlateauDetector {
         PlateauResult {
             metric_name: metric_name.to_string(),
             values: values.to_vec(),
-            plateau_start: plateau_start.map(|i| i + 1), // point to the value, not growth rate
+            plateau_start, // index of the first value of the flat run
             plateau_value,
             is_plateaued,
             growth_rates,
