@@ -1,13 +1,13 @@
-mod scaling;
-mod metrics;
-mod law;
-mod plateau;
 mod divergence;
+mod law;
+mod metrics;
+mod plateau;
 mod report;
+mod scaling;
 
-pub use scaling::{ScalingExperiment, ScaleConfig};
-pub use metrics::{MetricsAtScale, DistributionMetrics};
-pub use law::{ScalingLaw, PowerLawFit};
-pub use plateau::{PlateauDetector, PlateauResult};
 pub use divergence::CrossScaleComparison;
+pub use law::{PowerLawFit, ScalingLaw};
+pub use metrics::{DistributionMetrics, MetricsAtScale};
+pub use plateau::{PlateauDetector, PlateauResult};
 pub use report::ScaleReport;
+pub use scaling::{ScaleConfig, ScalingExperiment};

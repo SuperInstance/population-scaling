@@ -9,7 +9,12 @@ pub struct ScaleConfig {
 
 impl ScaleConfig {
     pub fn new(population_size: usize, num_games: usize, num_strategies: usize, seed: u64) -> Self {
-        Self { population_size, num_games, num_strategies, seed }
+        Self {
+            population_size,
+            num_games,
+            num_strategies,
+            seed,
+        }
     }
 }
 
@@ -21,7 +26,9 @@ pub struct Rng {
 
 impl Rng {
     pub fn new(seed: u64) -> Self {
-        Self { state: if seed == 0 { 1 } else { seed } }
+        Self {
+            state: if seed == 0 { 1 } else { seed },
+        }
     }
 
     fn next_u64(&mut self) -> u64 {
@@ -52,7 +59,10 @@ pub struct Agent {
 
 impl Agent {
     pub fn new(strategy: u8) -> Self {
-        Self { strategy, fitness: 0.0 }
+        Self {
+            strategy,
+            fitness: 0.0,
+        }
     }
 }
 
@@ -107,7 +117,11 @@ impl Population {
         }
 
         // Sort by fitness descending
-        self.agents.sort_by(|a, b| b.fitness.partial_cmp(&a.fitness).unwrap_or(std::cmp::Ordering::Equal));
+        self.agents.sort_by(|a, b| {
+            b.fitness
+                .partial_cmp(&a.fitness)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
 
         let top: Vec<Agent> = self.agents[..half].to_vec();
 
@@ -138,7 +152,10 @@ impl Population {
     /// Strategy distribution as proportions.
     pub fn strategy_distribution(&self) -> Vec<f64> {
         let total = self.agents.len() as f64;
-        self.strategy_counts().iter().map(|&c| c as f64 / total).collect()
+        self.strategy_counts()
+            .iter()
+            .map(|&c| c as f64 / total)
+            .collect()
     }
 }
 
@@ -151,7 +168,10 @@ pub struct ScalingExperiment {
 
 impl ScalingExperiment {
     pub fn new(configs: Vec<ScaleConfig>, generations: usize) -> Self {
-        Self { configs, generations }
+        Self {
+            configs,
+            generations,
+        }
     }
 
     /// Default configs matching the study: 24, 240, 2400, 24000.
@@ -166,15 +186,18 @@ impl ScalingExperiment {
 
     /// Run the experiment and return final populations at each scale.
     pub fn run(&self) -> Vec<Population> {
-        self.configs.iter().map(|cfg| {
-            let mut rng = Rng::new(cfg.seed);
-            let mut pop = Population::new(cfg.population_size, cfg.num_strategies, &mut rng);
-            for _ in 0..self.generations {
-                pop.run_games(cfg.num_games, &mut rng);
-                pop.evolve(&mut rng, cfg.num_strategies);
-            }
-            pop
-        }).collect()
+        self.configs
+            .iter()
+            .map(|cfg| {
+                let mut rng = Rng::new(cfg.seed);
+                let mut pop = Population::new(cfg.population_size, cfg.num_strategies, &mut rng);
+                for _ in 0..self.generations {
+                    pop.run_games(cfg.num_games, &mut rng);
+                    pop.evolve(&mut rng, cfg.num_strategies);
+                }
+                pop
+            })
+            .collect()
     }
 }
 

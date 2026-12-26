@@ -23,9 +23,17 @@ impl DistributionMetrics {
         // Win rates per strategy (fitness proxy from distribution weight)
         let fitnesses: Vec<f64> = pop.agents.iter().map(|a| a.fitness).collect();
         let n = fitnesses.len() as f64;
-        let win_rate_mean = if n > 0.0 { fitnesses.iter().sum::<f64>() / n } else { 0.0 };
+        let win_rate_mean = if n > 0.0 {
+            fitnesses.iter().sum::<f64>() / n
+        } else {
+            0.0
+        };
         let variance = if n > 0.0 {
-            fitnesses.iter().map(|f| (f - win_rate_mean).powi(2)).sum::<f64>() / n
+            fitnesses
+                .iter()
+                .map(|f| (f - win_rate_mean).powi(2))
+                .sum::<f64>()
+                / n
         } else {
             0.0
         };
@@ -40,8 +48,16 @@ impl DistributionMetrics {
         }
 
         let num_strategies = dist.len();
-        let max_entropy = if num_strategies > 0 { (num_strategies as f64).ln() } else { 0.0 };
-        let normalized_entropy = if max_entropy > 0.0 { entropy / max_entropy } else { 0.0 };
+        let max_entropy = if num_strategies > 0 {
+            (num_strategies as f64).ln()
+        } else {
+            0.0
+        };
+        let normalized_entropy = if max_entropy > 0.0 {
+            entropy / max_entropy
+        } else {
+            0.0
+        };
 
         Self {
             cluster_count,
@@ -71,17 +87,26 @@ impl MetricsAtScale {
 
     /// Extract cluster counts across all scales.
     pub fn cluster_counts(scales: &[MetricsAtScale]) -> Vec<(usize, usize)> {
-        scales.iter().map(|s| (s.population_size, s.metrics.cluster_count)).collect()
+        scales
+            .iter()
+            .map(|s| (s.population_size, s.metrics.cluster_count))
+            .collect()
     }
 
     /// Extract win rate stds across all scales.
     pub fn win_rate_stds(scales: &[MetricsAtScale]) -> Vec<(usize, f64)> {
-        scales.iter().map(|s| (s.population_size, s.metrics.win_rate_std)).collect()
+        scales
+            .iter()
+            .map(|s| (s.population_size, s.metrics.win_rate_std))
+            .collect()
     }
 
     /// Extract normalized entropies across all scales.
     pub fn normalized_entropies(scales: &[MetricsAtScale]) -> Vec<(usize, f64)> {
-        scales.iter().map(|s| (s.population_size, s.metrics.normalized_entropy)).collect()
+        scales
+            .iter()
+            .map(|s| (s.population_size, s.metrics.normalized_entropy))
+            .collect()
     }
 }
 
@@ -115,9 +140,8 @@ mod tests {
 
     #[test]
     fn test_cluster_count_with_dominant() {
-        let agents: Vec<crate::scaling::Agent> = (0..100)
-            .map(|_| crate::scaling::Agent::new(0))
-            .collect();
+        let agents: Vec<crate::scaling::Agent> =
+            (0..100).map(|_| crate::scaling::Agent::new(0)).collect();
         let pop = Population { agents };
         let m = DistributionMetrics::from_population(&pop);
         assert_eq!(m.cluster_count, 1);
@@ -135,9 +159,8 @@ mod tests {
 
     #[test]
     fn test_entropy_dominated_is_low() {
-        let agents: Vec<crate::scaling::Agent> = (0..100)
-            .map(|_| crate::scaling::Agent::new(0))
-            .collect();
+        let agents: Vec<crate::scaling::Agent> =
+            (0..100).map(|_| crate::scaling::Agent::new(0)).collect();
         let pop = Population { agents };
         let m = DistributionMetrics::from_population(&pop);
         assert!(m.normalized_entropy < 0.01);

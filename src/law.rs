@@ -35,7 +35,11 @@ pub struct ScalingLaw {
 
 impl ScalingLaw {
     pub fn new(x_values: Vec<f64>, y_values: Vec<f64>) -> Self {
-        assert_eq!(x_values.len(), y_values.len(), "x and y must have same length");
+        assert_eq!(
+            x_values.len(),
+            y_values.len(),
+            "x and y must have same length"
+        );
         Self { x_values, y_values }
     }
 
@@ -53,7 +57,9 @@ impl ScalingLaw {
         }
 
         // Filter out non-positive values
-        let pairs: Vec<(f64, f64)> = self.x_values.iter()
+        let pairs: Vec<(f64, f64)> = self
+            .x_values
+            .iter()
             .zip(self.y_values.iter())
             .filter(|(&x, &y)| x > 0.0 && y > 0.0)
             .map(|(&x, &y)| (x.ln(), y.ln()))
@@ -91,10 +97,15 @@ impl ScalingLaw {
         // R-squared on log-transformed data
         let mean_y = sum_y / n;
         let ss_tot: f64 = pairs.iter().map(|(_, y)| (y - mean_y).powi(2)).sum();
-        let ss_res: f64 = pairs.iter()
+        let ss_res: f64 = pairs
+            .iter()
             .map(|(x, y)| (y - (ln_a + b * x)).powi(2))
             .sum();
-        let r_squared = if ss_tot > 0.0 { 1.0 - ss_res / ss_tot } else { 0.0 };
+        let r_squared = if ss_tot > 0.0 {
+            1.0 - ss_res / ss_tot
+        } else {
+            0.0
+        };
 
         PowerLawFit {
             exponent: b,
@@ -167,10 +178,46 @@ mod tests {
 
     #[test]
     fn test_quality_labels() {
-        assert_eq!(PowerLawFit { exponent: 0.0, coefficient: 0.0, r_squared: 0.99, description: String::new() }.quality(), "excellent");
-        assert_eq!(PowerLawFit { exponent: 0.0, coefficient: 0.0, r_squared: 0.85, description: String::new() }.quality(), "good");
-        assert_eq!(PowerLawFit { exponent: 0.0, coefficient: 0.0, r_squared: 0.6, description: String::new() }.quality(), "moderate");
-        assert_eq!(PowerLawFit { exponent: 0.0, coefficient: 0.0, r_squared: 0.3, description: String::new() }.quality(), "poor");
+        assert_eq!(
+            PowerLawFit {
+                exponent: 0.0,
+                coefficient: 0.0,
+                r_squared: 0.99,
+                description: String::new()
+            }
+            .quality(),
+            "excellent"
+        );
+        assert_eq!(
+            PowerLawFit {
+                exponent: 0.0,
+                coefficient: 0.0,
+                r_squared: 0.85,
+                description: String::new()
+            }
+            .quality(),
+            "good"
+        );
+        assert_eq!(
+            PowerLawFit {
+                exponent: 0.0,
+                coefficient: 0.0,
+                r_squared: 0.6,
+                description: String::new()
+            }
+            .quality(),
+            "moderate"
+        );
+        assert_eq!(
+            PowerLawFit {
+                exponent: 0.0,
+                coefficient: 0.0,
+                r_squared: 0.3,
+                description: String::new()
+            }
+            .quality(),
+            "poor"
+        );
     }
 
     #[test]
