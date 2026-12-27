@@ -1,7 +1,8 @@
 [package]
 name = "population-scaling"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
+exclude = ["AGENT.md", "CLAUDE.md", "memory/", "target/"]
 repository = "https://github.com/SuperInstance/population-scaling"
-description = "Study how ternary agent dynamics change with population size"
+description = "Simulate cyclic-strategy game agents and compare the strategy mix across population sizes"

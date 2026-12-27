@@ -1,8 +1,8 @@
-/// Result of plateau detection on a metric series.
+//! Result of plateau detection on a metric series.
 #[derive(Debug, Clone)]
 pub struct PlateauResult {
     pub metric_name: String,
-    pub values: Vec<(usize, f64)>, // (population_size, value)
+    pub values: Vec<(usize, f64)>,    // (population_size, value)
     pub plateau_start: Option<usize>, // index where plateau begins
     pub plateau_value: f64,
     pub is_plateaued: bool,
@@ -14,16 +14,18 @@ impl PlateauResult {
     pub fn summary(&self) -> String {
         if self.is_plateaued {
             if let Some(idx) = self.plateau_start {
-                let (pop, _) = self.values[idx];
+                let pop = self.values.get(idx).map_or(0, |v| v.0);
                 format!(
                     "{} plateaus at ~{:.1}% starting from population size {}",
-                    self.metric_name, self.plateau_value * 100.0, pop
+                    self.metric_name,
+                    self.plateau_value * 100.0,
+                    pop
                 )
             } else {
                 format!("{} shows no clear plateau", self.metric_name)
             }
         } else {
-            format!("{} continues to grow across scales", self.metric_name)
+            format!("{} shows no plateau", self.metric_name)
         }
     }
 }
@@ -39,11 +41,17 @@ pub struct PlateauDetector {
 
 impl PlateauDetector {
     pub fn new(growth_threshold: f64, min_flat_points: usize) -> Self {
-        Self { growth_threshold, min_flat_points }
+        Self {
+            growth_threshold,
+            min_flat_points,
+        }
     }
 
     pub fn default() -> Self {
-        Self { growth_threshold: 0.05, min_flat_points: 2 }
+        Self {
+            growth_threshold: 0.05,
+            min_flat_points: 2,
+        }
     }
 
     /// Analyze a metric series for plateau behavior.
@@ -60,33 +68,34 @@ impl PlateauDetector {
         }
 
         // Compute growth rates between consecutive points
-        let growth_rates: Vec<f64> = values.windows(2)
+        let growth_rates: Vec<f64> = values
+            .windows(2)
             .map(|w| {
                 let prev = w[0].1;
                 let curr = w[1].1;
-                if prev.abs() < 1e-15 { 0.0 } else { (curr - prev) / prev.abs() }
+                if prev.abs() < 1e-15 && curr.abs() < 1e-15 {
+                    0.0
+                } else if prev.abs() < 1e-15 {
+                    f64::INFINITY.copysign(curr)
+                } else {
+                    (curr - prev) / prev.abs()
+                }
             })
             .collect();
 
         // Find where growth drops below threshold for min_flat_points consecutive points
-        let mut plateau_start: Option<usize> = None;
-        let mut consecutive_flat = 0;
-
-        for (i, &rate) in growth_rates.iter().enumerate() {
-            if rate.abs() < self.growth_threshold {
-                consecutive_flat += 1;
-                if consecutive_flat >= self.min_flat_points {
-                    plateau_start = Some(i + 1 - consecutive_flat);
-                    break;
-                }
-            } else {
-                consecutive_flat = 0;
-            }
-        }
+        // the flat run that lasts to the end
+        let flat = growth_rates
+            .iter()
+            .rev()
+            .take_while(|r| r.abs() < self.growth_threshold)
+            .count();
+        let plateau_start =
+            (flat >= self.min_flat_points.max(1)).then(|| growth_rates.len() - flat);
 
         let is_plateaued = plateau_start.is_some();
         let plateau_value = if is_plateaued {
-            values[plateau_start.unwrap()].1
+            values[plateau_start.unwrap_or(0)].1
         } else {
             values.last().map(|(_, v)| *v).unwrap_or(0.0)
         };
@@ -94,7 +103,7 @@ impl PlateauDetector {
         PlateauResult {
             metric_name: metric_name.to_string(),
             values: values.to_vec(),
-            plateau_start: plateau_start.map(|i| i + 1), // point to the value, not growth rate
+            plateau_start, // index of the first value of the flat run
             plateau_value,
             is_plateaued,
             growth_rates,
@@ -123,12 +132,7 @@ mod tests {
 
     #[test]
     fn test_no_plateau() {
-        let values = vec![
-            (10, 1.0),
-            (100, 2.0),
-            (1000, 4.0),
-            (10000, 8.0),
-        ];
+        let values = vec![(10, 1.0), (100, 2.0), (1000, 4.0), (10000, 8.0)];
         let det = PlateauDetector::new(0.05, 2);
         let result = det.detect("clusters", &values);
         assert!(!result.is_plateaued);
@@ -154,12 +158,7 @@ mod tests {
 
     #[test]
     fn test_summary_format() {
-        let values = vec![
-            (10, 0.5),
-            (100, 0.82),
-            (1000, 0.822),
-            (10000, 0.823),
-        ];
+        let values = vec![(10, 0.5), (100, 0.82), (1000, 0.822), (10000, 0.823)];
         let det = PlateauDetector::new(0.05, 2);
         let result = det.detect("entropy", &values);
         let s = result.summary();

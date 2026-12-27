@@ -1,4 +1,4 @@
-/// A fitted power-law: y = a * x^b.
+//! A fitted power-law: y = a * x^b.
 #[derive(Debug, Clone)]
 pub struct PowerLawFit {
     pub exponent: f64,
@@ -14,7 +14,9 @@ impl PowerLawFit {
 
     /// Quality of fit: 0.0 = none, 1.0 = perfect.
     pub fn quality(&self) -> &'static str {
-        if self.r_squared > 0.95 {
+        if self.r_squared.is_nan() {
+            "not known"
+        } else if self.r_squared > 0.95 {
             "excellent"
         } else if self.r_squared > 0.8 {
             "good"
@@ -35,38 +37,32 @@ pub struct ScalingLaw {
 
 impl ScalingLaw {
     pub fn new(x_values: Vec<f64>, y_values: Vec<f64>) -> Self {
-        assert_eq!(x_values.len(), y_values.len(), "x and y must have same length");
         Self { x_values, y_values }
     }
 
     /// Fit a power law using log-log linear regression.
     /// Fits ln(y) = ln(a) + b * ln(x).
     pub fn fit(&self) -> PowerLawFit {
+        if self.x_values.len() != self.y_values.len() {
+            return unfitted("x and y differ in length");
+        }
         let n = self.x_values.len() as f64;
         if n < 2.0 {
-            return PowerLawFit {
-                exponent: 0.0,
-                coefficient: 0.0,
-                r_squared: 0.0,
-                description: "Insufficient data points".to_string(),
-            };
+            return unfitted("Insufficient data points");
         }
 
         // Filter out non-positive values
-        let pairs: Vec<(f64, f64)> = self.x_values.iter()
+        let pairs: Vec<(f64, f64)> = self
+            .x_values
+            .iter()
             .zip(self.y_values.iter())
-            .filter(|(&x, &y)| x > 0.0 && y > 0.0)
+            .filter(|(&x, &y)| x > 0.0 && y > 0.0 && x.is_finite() && y.is_finite())
             .map(|(&x, &y)| (x.ln(), y.ln()))
             .collect();
 
         let n = pairs.len() as f64;
         if n < 2.0 {
-            return PowerLawFit {
-                exponent: 0.0,
-                coefficient: 0.0,
-                r_squared: 0.0,
-                description: "Insufficient positive data points".to_string(),
-            };
+            return unfitted("Insufficient positive data points");
         }
 
         let sum_x: f64 = pairs.iter().map(|(x, _)| *x).sum();
@@ -76,12 +72,7 @@ impl ScalingLaw {
 
         let denom = n * sum_xx - sum_x * sum_x;
         if denom.abs() < 1e-15 {
-            return PowerLawFit {
-                exponent: 0.0,
-                coefficient: 0.0,
-                r_squared: 0.0,
-                description: "Degenerate data (no variance in x)".to_string(),
-            };
+            return unfitted("Degenerate data (no variance in x)");
         }
 
         let b = (n * sum_xy - sum_x * sum_y) / denom;
@@ -91,16 +82,28 @@ impl ScalingLaw {
         // R-squared on log-transformed data
         let mean_y = sum_y / n;
         let ss_tot: f64 = pairs.iter().map(|(_, y)| (y - mean_y).powi(2)).sum();
-        let ss_res: f64 = pairs.iter()
+        let ss_res: f64 = pairs
+            .iter()
             .map(|(x, y)| (y - (ln_a + b * x)).powi(2))
             .sum();
-        let r_squared = if ss_tot > 0.0 { 1.0 - ss_res / ss_tot } else { 0.0 };
+        // two points fit any curve, and constant y has no variance to explain
+        let r_squared = if pairs.len() > 2 && ss_tot > 1e-20 {
+            (1.0 - ss_res / ss_tot).clamp(0.0, 1.0)
+        } else {
+            f64::NAN
+        };
+        let left_out = self.x_values.len() - pairs.len();
+        let note = if left_out > 0 {
+            format!(", {left_out} points not positive and finite left out")
+        } else {
+            String::new()
+        };
 
         PowerLawFit {
             exponent: b,
             coefficient: a,
-            r_squared: r_squared.max(0.0).min(1.0),
-            description: format!("y = {:.4} * x^{:.4} (R² = {:.4})", a, b, r_squared),
+            r_squared,
+            description: format!("y = {a:.4} * x^{b:.4} (R² = {r_squared:.4}){note}"),
         }
     }
 
@@ -120,6 +123,16 @@ impl ScalingLaw {
             stds.to_vec(),
         );
         sl.fit()
+    }
+}
+
+/// No fit: every number is NaN.
+fn unfitted(why: &str) -> PowerLawFit {
+    PowerLawFit {
+        exponent: f64::NAN,
+        coefficient: f64::NAN,
+        r_squared: f64::NAN,
+        description: why.to_string(),
     }
 }
 
@@ -143,7 +156,7 @@ mod tests {
     fn test_insufficient_data() {
         let sl = ScalingLaw::new(vec![1.0], vec![1.0]);
         let fit = sl.fit();
-        assert_eq!(fit.exponent, 0.0);
+        assert!(fit.exponent.is_nan());
     }
 
     #[test]
@@ -151,7 +164,7 @@ mod tests {
         let sl = ScalingLaw::new(vec![1.0, -1.0, 2.0], vec![1.0, 1.0, -1.0]);
         let fit = sl.fit();
         // Only one valid pair remains after filtering
-        assert_eq!(fit.exponent, 0.0);
+        assert!(fit.exponent.is_nan());
     }
 
     #[test]
@@ -167,10 +180,46 @@ mod tests {
 
     #[test]
     fn test_quality_labels() {
-        assert_eq!(PowerLawFit { exponent: 0.0, coefficient: 0.0, r_squared: 0.99, description: String::new() }.quality(), "excellent");
-        assert_eq!(PowerLawFit { exponent: 0.0, coefficient: 0.0, r_squared: 0.85, description: String::new() }.quality(), "good");
-        assert_eq!(PowerLawFit { exponent: 0.0, coefficient: 0.0, r_squared: 0.6, description: String::new() }.quality(), "moderate");
-        assert_eq!(PowerLawFit { exponent: 0.0, coefficient: 0.0, r_squared: 0.3, description: String::new() }.quality(), "poor");
+        assert_eq!(
+            PowerLawFit {
+                exponent: 0.0,
+                coefficient: 0.0,
+                r_squared: 0.99,
+                description: String::new()
+            }
+            .quality(),
+            "excellent"
+        );
+        assert_eq!(
+            PowerLawFit {
+                exponent: 0.0,
+                coefficient: 0.0,
+                r_squared: 0.85,
+                description: String::new()
+            }
+            .quality(),
+            "good"
+        );
+        assert_eq!(
+            PowerLawFit {
+                exponent: 0.0,
+                coefficient: 0.0,
+                r_squared: 0.6,
+                description: String::new()
+            }
+            .quality(),
+            "moderate"
+        );
+        assert_eq!(
+            PowerLawFit {
+                exponent: 0.0,
+                coefficient: 0.0,
+                r_squared: 0.3,
+                description: String::new()
+            }
+            .quality(),
+            "poor"
+        );
     }
 
     #[test]

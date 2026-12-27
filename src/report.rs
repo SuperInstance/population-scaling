@@ -1,8 +1,8 @@
-use crate::scaling::{ScalingExperiment, ScaleConfig};
-use crate::metrics::MetricsAtScale;
-use crate::law::{ScalingLaw, PowerLawFit};
-use crate::plateau::{PlateauDetector, PlateauResult};
 use crate::divergence::CrossScaleComparison;
+use crate::law::{PowerLawFit, ScalingLaw};
+use crate::metrics::MetricsAtScale;
+use crate::plateau::{PlateauDetector, PlateauResult};
+use crate::scaling::{ScaleConfig, ScalingExperiment};
 
 /// Comprehensive scaling report.
 #[derive(Debug)]
@@ -24,7 +24,8 @@ impl ScaleReport {
         let population_sizes: Vec<usize> = configs.iter().map(|c| c.population_size).collect();
 
         // Compute metrics at each scale
-        let metrics: Vec<MetricsAtScale> = population_sizes.iter()
+        let metrics: Vec<MetricsAtScale> = population_sizes
+            .iter()
             .zip(populations.iter())
             .map(|(&size, pop)| MetricsAtScale::new(size, pop))
             .collect();
@@ -36,17 +37,20 @@ impl ScaleReport {
         let std_fit = ScalingLaw::fit_win_rate_std_scaling(&population_sizes, &win_rate_stds);
 
         // Detect plateau in normalized entropy
-        let entropy_values: Vec<(usize, f64)> = metrics.iter()
+        let entropy_values: Vec<(usize, f64)> = metrics
+            .iter()
             .map(|m| (m.population_size, m.metrics.normalized_entropy))
             .collect();
         let detector = PlateauDetector::default();
         let entropy_plateau = detector.detect("normalized_entropy", &entropy_values);
 
         // Cross-scale comparison
-        let distributions: Vec<Vec<f64>> = populations.iter()
+        let distributions: Vec<Vec<f64>> = populations
+            .iter()
             .map(|p| p.strategy_distribution())
             .collect();
-        let cross_scale = CrossScaleComparison::from_distributions(&population_sizes, &distributions);
+        let cross_scale =
+            CrossScaleComparison::from_distributions(&population_sizes, &distributions);
 
         Self {
             population_sizes,
@@ -62,7 +66,7 @@ impl ScaleReport {
     pub fn to_string_report(&self) -> String {
         let mut lines = Vec::new();
 
-        lines.push("=" .repeat(60).to_string());
+        lines.push("=".repeat(60).to_string());
         lines.push("  POPULATION SCALING REPORT".to_string());
         lines.push("=".repeat(60).to_string());
         lines.push(String::new());
@@ -98,10 +102,13 @@ impl ScaleReport {
         if !self.entropy_plateau.growth_rates.is_empty() {
             lines.push("  Growth rates:".to_string());
             for (i, &rate) in self.entropy_plateau.growth_rates.iter().enumerate() {
-                lines.push(format!("    {} → {}: {:.4} ({:.1}%)",
+                lines.push(format!(
+                    "    {} → {}: {:.4} ({:.1}%)",
                     self.population_sizes.get(i).unwrap_or(&0),
                     self.population_sizes.get(i + 1).unwrap_or(&0),
-                    rate, rate * 100.0));
+                    rate,
+                    rate * 100.0
+                ));
             }
         }
         lines.push(String::new());
