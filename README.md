@@ -61,6 +61,18 @@ Population Scaling is meant to probe the SuperInstance idea that γ + η = C hol
 2. Vicsek, T. (2001). "Complexity: The Bigger Picture." *Nature*, 411, 421.
 3. Wolfram, S. (2002). *A New Kind of Science*. Wolfram Media. — On scaling in cellular automata and rule-based systems.
 
+## Installation
+
+```toml
+[dependencies]
+population-scaling = "0.2"
+```
+
+## Links
+
+- API docs: https://docs.rs/population-scaling
+- crates.io: https://crates.io/crates/population-scaling
+
 ## License
 
 MIT
